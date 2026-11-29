@@ -2,10 +2,11 @@
 
 // Releases the JStarter CLI from flowlogix/apps: builds its native executables on GitHub's runners
 // with this repository's native-build.yml workflow, uploads their zips to dl.flowlogix.com, then runs
-// JReleaser, which publishes them through its configured channels. No GitHub release is created;
-// dl.flowlogix.com hosts the downloads. JReleaser's config comes from the util library's jreleaser/native.yaml template.
+// JReleaser, which publishes them through its configured channels and creates the GitHub release.
+// dl.flowlogix.com hosts the downloads the channels use. JReleaser's config comes from the util library's jreleaser/native.yaml template.
 // The Linux executables are also published as APT and DNF repositories by the publishLinuxRepositories step,
 // and the Windows one as a Chocolatey package by chocolatey-package.yml and the publishChocolatey step.
+// The GitHub release also holds everything Restore-downloads.groovy needs to recreate the downloads.
 // The uber-jar is published as a JBang alias, jstarter@flowlogix, by the publishJbangAlias step.
 
 def name = 'jstarter'                // the tool, its executable, zips, packages and tag
@@ -15,7 +16,7 @@ def project = 'starter-generator'    // Maven project that holds the CLI module
 // Shared by the Linux packages and JReleaser
 def about = [
         description: 'Java and Jakarta EE project starter by Flow Logix',
-        homepage   : 'https://start.flowlogix.com/',
+        homepage   : 'https://docs.flowlogix.com/jstarter-cli',
         license    : 'Apache-2.0',
 ]
 def longDescription = 'JStarter creates a complete, testable Java or Jakarta EE project ' +
@@ -30,7 +31,7 @@ pipeline {
     parameters {
         string(name: 'Version', description: 'Version number to release, e.g. 1.0.0', trim: true)
         booleanParam(name: 'createTag', defaultValue: true,
-                description: "Whether to push the $name-v<Version> tag to GitHub")
+                description: "Whether to push the $name-v<Version> tag to GitHub and create its GitHub release")
         // Package managers that moderate submissions. Turn one off while its previous version
         // is still in review: Chocolatey, for one, refuses a new version until the first is approved
         booleanParam(name: 'chocolatey', defaultValue: true,
@@ -98,7 +99,9 @@ pipeline {
         stage('Upload') {
             steps {
                 sh "ssh ${websiteHost()} mkdir -p ${downloadsDir()}/releases/$name/$Version"
-                sh "scp dist/$name-$Version-*.zip dist/$name-${Version}.jar ${websiteHost()}:${downloadsDir()}/releases/$name/$Version/"
+                sh "cd dist && shasum -a 256 $name-$Version-*.zip $name-${Version}.jar > checksums.txt"
+                sh "scp dist/$name-$Version-*.zip dist/$name-${Version}.jar dist/checksums.txt ${websiteHost()}:${downloadsDir()}/releases/$name/$Version/"
+                publishIcon name
             }
         }
         stage('JBang') {
@@ -111,6 +114,9 @@ pipeline {
         stage('Linux repositories') {
             steps {
                 publishLinuxRepositories name
+                // Released on GitHub with the packages, for Restore-downloads.groovy. Without macOS's extended attributes
+                sh """COPYFILE_DISABLE=1 tar --no-xattrs --exclude '*.deb' --exclude '*.rpm' -C dist \
+                    -czf dist/$name-$Version-linux-repositories.tar.gz flowlogix.asc deb rpm"""
             }
         }
         stage('Chocolatey') {
@@ -143,6 +149,16 @@ pipeline {
                 publishChocolatey()
             }
         }
+        stage('Tag') {
+            when {
+                expression { params.createTag }
+            }
+            steps {
+                // Before JReleaser, whose GitHub release uses this tag. A retry of the same commit pushes nothing new
+                // Fetches the other tags for the changelog, which lists the commits since the previous one
+                sh "git fetch -q --tags --force origin && git tag -f $name-v$Version && git push origin $name-v$Version"
+            }
+        }
         stage('Publish') {
             steps {
                 jreleaserConfig 'native', about + [
@@ -151,6 +167,8 @@ pipeline {
                         longDescription: longDescription,
                         inceptionYear  : '2011',
                         repository     : repository,
+                        project        : project,
+                        skipRelease    : !params.createTag,
                 ]
                 githubAppCredentials 'JRELEASER_GITHUB_TOKEN', {
                     // JReleaser takes the version from the POM, which Setup set
@@ -159,16 +177,6 @@ pipeline {
                     mvn -B -ntp -C -N org.jreleaser:jreleaser-maven-plugin:RELEASE:full-release \
                         -Djreleaser.config.file=jreleaser.yaml
                     """
-                }
-            }
-        }
-    }
-
-    post {
-        success {
-            script {
-                if (createTag.toBoolean()) {
-                    sh "git tag $name-v$Version && git push origin $name-v$Version"
                 }
             }
         }

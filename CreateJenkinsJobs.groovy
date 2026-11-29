@@ -1015,6 +1015,39 @@ multibranchPipelineJob('release-jobs/jstarter-release') {
     defaultOrphanItemStrategy delegate, '1', '2'
 }
 
+multibranchPipelineJob('release-jobs/jstarter-restore-downloads') {
+    displayName 'JStarter CLI - Restore Downloads'
+    branchSources {
+        branchSource {
+            source {
+                git {
+                    id '95992584'
+                    remote 'git@github.com:flowlogix/apps.git'
+                    credentialsId org_credential
+                    traits {
+                        gitBranchDiscovery()
+                        cleanBeforeCheckoutTrait { extension { deleteUntrackedNestedRepositories true } }
+                    }
+                }
+            }
+            suppressBranchTriggers delegate
+        }
+    }
+    factory {
+        remoteJenkinsFileWorkflowBranchProjectFactory {
+            githubScriptSource delegate, 'starter-generator/cli/pom.xml', 'Restore-downloads.groovy'
+        }
+    }
+    properties {
+        folderLibraries {
+            libraries {
+                libraryDef delegate, 'util', 'util-lib'
+            }
+        }
+    }
+    defaultOrphanItemStrategy delegate, '1', '2'
+}
+
 multibranchPipelineJob('release-jobs/flowlogix-bom-release') {
     displayName 'FlowLogix BOM - Release'
     branchSources {

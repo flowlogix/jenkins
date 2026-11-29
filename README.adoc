@@ -59,6 +59,7 @@ The release pipelines are used to release new versions of the projects. The foll
 * *Release-payara-arquillian.groovy*: This pipeline is used to release the Payara Arquillian Connector project.
 * *Release-shrinkwrap-resolver.groovy*: This pipeline is used to release the ShrinkWrap Resolver project.
 * *Release-without-payara.groovy*: This pipeline is used to release projects that do not use Payara.
+* *Restore-downloads.groovy*: This pipeline recreates the JStarter CLI downloads from its GitHub releases.
 
 == Usage
 

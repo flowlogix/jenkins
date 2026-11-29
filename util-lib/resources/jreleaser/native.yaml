@@ -3,7 +3,7 @@
 # dist/<name>-<version>-<platform>.zip, uploads them to dl.flowlogix.com, and sets DOWNLOAD_BASE to that
 # version's download directory. JReleaser then publishes the release through the channels configured below,
 # pointing them at those downloads.
-# No GitHub release is created.
+# It also creates the GitHub release of the <name>-v<version> tag, which the job has already pushed.
 # Each @key@ is set by the job through the jreleaserConfig step.
 project:
   name: "@name@"
@@ -20,10 +20,32 @@ release:
   github:
     owner: flowlogix
     name: "@repository@"
-    # The job pushes its own tag
+    # The name is not {{projectName}}, which JReleaser doesn't resolve when it looks for the previous tag
+    tagName: "@name@-v{{projectVersion}}"
+    releaseName: '{{projectName}} {{projectVersion}}'
+    # The job pushes the tag, on the commit it built. JReleaser would let GitHub tag the branch's latest commit
     skipTag: true
-    # Downloads are hosted on dl.flowlogix.com
-    skipRelease: true
+    skipRelease: "@skipRelease@"
+    # A retry replaces the release of the same version
+    overwrite: true
+    # checksums.txt below is the one the job published on dl.flowlogix.com
+    checksums: false
+    milestone:
+      close: false
+    changelog:
+      # Only this project's commits; the repository holds others
+      paths:
+        - "@project@"
+
+# Released along with the zips. Together they are the permanent copy of what the job published on dl.flowlogix.com
+files:
+  artifacts:
+    - path: 'dist/{{projectName}}-{{projectVersion}}.jar'
+    - path: 'dist/{{projectName}}-{{projectVersion}}-linux-repositories.tar.gz'
+    - path: 'dist/checksums.txt'
+  globs:
+    - pattern: 'dist/deb/*.deb'
+    - pattern: 'dist/rpm/*.rpm'
 
 distributions:
   "@name@":
