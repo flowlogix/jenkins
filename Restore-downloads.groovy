@@ -55,9 +55,10 @@ pipeline {
                 expression { params.upload }
             }
             steps {
+                // Without the @tmp directories that Jenkins creates for dir steps
                 sh """
                 ssh ${websiteHost()} mkdir -p ${downloadsDir()}/releases/$name
-                rsync -a --include '*/' --include '*.zip' --include '*.jar' --include checksums.txt --exclude '*' \
+                rsync -a --exclude '*@tmp' --include '*/' --include '*.zip' --include '*.jar' --include checksums.txt --exclude '*' \
                     releases/ ${websiteHost()}:${downloadsDir()}/releases/$name/
                 """
                 uploadLinuxRepositories name, 'repositories'
