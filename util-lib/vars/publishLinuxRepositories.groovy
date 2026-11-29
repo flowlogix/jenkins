@@ -54,6 +54,7 @@ baseurl=$url/dnf/$name
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
+metadata_expire=6h
 gpgkey=$url/flowlogix.asc
 """
 
