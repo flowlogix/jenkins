@@ -153,4 +153,4 @@ jobs:
           name: ${{ inputs.name }}-${{ matrix.platform }}
           path: dist/*.zip
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
