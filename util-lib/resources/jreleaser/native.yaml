@@ -46,6 +46,8 @@ files:
   globs:
     - pattern: 'dist/deb/*.deb'
     - pattern: 'dist/rpm/*.rpm'
+    # Not a distribution's platform, as no package manager takes it, but released like the others
+    - pattern: 'dist/*-linux-musl-x86_64.zip'
 
 distributions:
   "@name@":

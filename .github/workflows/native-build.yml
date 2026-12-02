@@ -4,6 +4,7 @@
 #
 # Each zip is <name>-<version>-<platform>.zip, holding <name>-<version>/bin/<executable>,
 # the layout the util library's jreleaser/native.yaml template expects.
+# The Windows zip also holds the Visual C++ runtime DLLs in bin/, and the linux-musl one is statically linked.
 # linux-packages.yml packages the Linux zips of a run of this workflow.
 name: Native Build
 run-name: ${{ inputs.name }} ${{ inputs.version }} native build (${{ inputs.request }})
@@ -49,6 +50,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, platform: linux-x86_64 }
+          # Statically linked with musl, so it runs on any Linux, including Alpine. GraalVM's musl toolchain is x86_64 only
+          - { os: ubuntu-latest, platform: linux-musl-x86_64, musl: true, args: '-Dquarkus.native.additional-build-args=--static,--libc=musl' }
           - { os: ubuntu-24.04-arm, platform: linux-aarch64 }
           - { os: macos-latest, platform: osx-aarch64 }
           - { os: windows-latest, platform: windows-x86_64, exe: .exe }
@@ -61,10 +64,11 @@ jobs:
       MODULE: ${{ inputs.module }}
       EXECUTABLE: ${{ inputs.executable }}
       NAME: ${{ inputs.name }}
-      BUILD_ARGS: ${{ inputs.build-args }}
+      BUILD_ARGS: ${{ inputs.build-args }} ${{ matrix.args }}
       # Not PLATFORM: on Windows, Visual Studio's build environment sets Platform=x64
       ZIP_PLATFORM: ${{ matrix.platform }}
       EXE: ${{ matrix.exe }}
+      MUSL: ${{ matrix.musl }}
     steps:
       - name: Only build this organization's repositories
         shell: bash
@@ -126,6 +130,20 @@ jobs:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/pom.xml') }}
           restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-
+      # The toolchain Oracle's own setup-graalvm action uses for --libc=musl: musl-gcc and a musl build of zlib
+      - name: Install musl toolchain
+        if: matrix.musl
+        shell: bash
+        env:
+          MUSL_VERSION: 1.2.5-oracle-00001
+          MUSL_SHA256: 77a60e1d31303f214e1c9d8e5843abcce2743a0c6f6b436e251f69a3161801ad
+        run: |
+          curl -fsSL --proto '=https' --proto-redir '=https' -o musl.tar.gz \
+              "https://gds.oracle.com/download/bfs/archive/musl-toolchain-$MUSL_VERSION-linux-amd64.tar.gz"
+          echo "$MUSL_SHA256  musl.tar.gz" | sha256sum -c -
+          mkdir ~/musl && tar -xzf musl.tar.gz -C ~/musl
+          rm musl.tar.gz
+          echo "$HOME/musl/musl-toolchain/bin" >> "$GITHUB_PATH"
       # native-image on Windows needs Visual Studio's build environment
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         if: runner.os == 'Windows'
@@ -142,6 +160,18 @@ jobs:
           D="$NAME-$VERSION"
           mkdir -p "dist/$D/bin"
           cp "$PROJECT/$MODULE"/target/*-runner"$EXE" "dist/$D/bin/$EXECUTABLE$EXE"
+          if [ "$RUNNER_OS" = Windows ]; then
+              # native-image links the Visual C++ runtime dynamically, and a clean Windows install lacks it.
+              # The exe fails silently with 0xC0000135 without these, so they go next to it
+              crt=$(cygpath -u "$VCToolsRedistDir")x64
+              for dll in vcruntime140.dll vcruntime140_1.dll; do
+                  cp "$crt"/Microsoft.VC*.CRT/$dll "dist/$D/bin/"
+              done
+          fi
+          if [ -n "$MUSL" ]; then
+              # ldd exits non-zero for a static executable
+              if ldd "dist/$D/bin/$EXECUTABLE" 2>/dev/null; then echo "Not a static executable"; exit 1; fi
+          fi
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
               7z a -bd "$D-$ZIP_PLATFORM.zip" "$D"
