@@ -1,5 +1,6 @@
 @Library('util') _l2
 def jbake_maven_project = 'jbake-maven'
+def modules_dir = 'modules/'
 def website_root = 'docs'
 def website_subdir = ''
 
@@ -22,6 +23,10 @@ pipeline {
                             website_root = 'pullrequest_flowlogix/docs'
                             website_subdir = "/$env.GIT_BRANCH"
                     }
+                    if (!fileExists("${env.WORKSPACE}/${modules_dir}${jbake_maven_project}/pom.xml")) {
+                        // layout without modules subdirectory, such as website content builders
+                        modules_dir = ''
+                    }
                 }
             }
         }
@@ -31,7 +36,8 @@ pipeline {
                 ${java25()}
                 export MAVEN_OPTS="\$MAVEN_OPTS --add-opens java.base/sun.nio.ch=ALL-UNNAMED \
                     --add-opens java.base/java.io=ALL-UNNAMED"
-                mvn -B -C -ntp process-resources -Dsass.skip=true -f ${env.WORKSPACE}/${jbake_maven_project}/
+                mvn -B -C -ntp process-resources -Dsass.skip=true -Droot.dir=${env.WORKSPACE} \\
+                    -f ${env.WORKSPACE}/${modules_dir}${jbake_maven_project}/
                 """
             }
         }
@@ -39,7 +45,7 @@ pipeline {
             steps {
                 sh """
                 ssh ${websiteHost()} mkdir -p /var/flowlogix/html/${website_root}${website_subdir}
-                rsync -aH --delete-after ${env.WORKSPACE}/$jbake_maven_project/target/output/ \
+                rsync -aH --delete-after ${env.WORKSPACE}/${modules_dir}${jbake_maven_project}/target/output/ \
                     ${websiteHost()}:/var/flowlogix/html/${website_root}${website_subdir}/
                 """
             }
