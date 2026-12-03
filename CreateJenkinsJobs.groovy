@@ -353,32 +353,24 @@ multibranchPipelineJob('flowlogix-ee-integration') {
     defaultOrphanItemStrategy delegate
 }
 
-multibranchPipelineJob('flowlogix-ee-docs') {
-    displayName 'FlowLogix JEE - Deploy Documentation'
-    description 'Documentation for Flow Logix Components for Jakarta EE and PrimeFaces'
+multibranchPipelineJob('content/flowlogix-docs-builder') {
+    displayName 'Flow Logix Documentation Publisher'
+    description 'Documentation for Flow Logix Components for Jakarta EE, JStarter, base-pom and dependency chains'
     branchSources {
         branchSource {
             source {
                 github {
                     id '7234882'
-                    githubMain delegate, 'flowlogix'
-                    githubParameters delegate, 'docs', null, null, false, false, true, true
+                    githubMain delegate, 'docs'
+                    githubParameters delegate, 'docs', null, null, false, false
                 }
             }
-            suppressBranchTriggers delegate
-            buildStrategies {
-                skipInitialBuildOnFirstBranchIndexing()
-            }
+            buildBranchesAndPullRequests delegate, false, 'main master'
         }
     }
     factory {
         remoteJenkinsFileWorkflowBranchProjectFactory {
-            githubScriptSource delegate, 'pom.xml', 'DeployDocs.groovy'
-        }
-    }
-    triggers {
-        periodicFolderTrigger {
-            interval '1d'
+            githubScriptSource delegate, '', 'DeployDocs.groovy'
         }
     }
     properties {

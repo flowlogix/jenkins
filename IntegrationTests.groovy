@@ -5,7 +5,6 @@ final def profiles           = optionalMavenProfiles mavenVersion, 'server-local
 final def profiles_no_stress = optionalMavenProfiles mavenVersion, 'server-local,payara-server-local,coverage,ui-test'
 def payara_config = [ domain_name : 'test-domain', jacoco_profile : profiles ]
 def mvnCommandLine
-def jbake_maven_project = 'jbake-maven'
 def qualityThreshold = 1
 
 pipeline {
@@ -81,32 +80,26 @@ pipeline {
                 sh "mvn -B -C -fae deploy -Dmaven.install.skip=true -Dcheckstyle.skip=true -DskipTests -DskipITs -P$profiles"
             }
         }
-        stage('Maven Deploy documentation') {
+        stage('Maven Deploy Javadoc to website') {
             when {
                 allOf {
                     anyOf {
                         branch "main"
                         branch "master"
                     }
-                    expression { currentBuild.currentResult == 'SUCCESS' && fileExists("${env.WORKSPACE}/docs/") }
+                    expression { currentBuild.currentResult == 'SUCCESS' && fileExists("${env.WORKSPACE}/flowlogix-jee/") }
                 }
             }
             steps {
                 sh """
-                ${java25()}
-                export MAVEN_OPTS="\$MAVEN_OPTS --add-opens java.base/sun.nio.ch=ALL-UNNAMED \
-                    --add-opens java.base/java.io=ALL-UNNAMED"
-                mvn -B -C -ntp process-resources -Dsass.skip=true -f ${env.WORKSPACE}/docs/${jbake_maven_project}/
-
                 ssh ${websiteHost()} mkdir -p /var/flowlogix/html/javadoc/jee-apidocs \
                                               /var/flowlogix/html/javadoc/datamodel-apidocs
-                rsync -aH --delete-after ${env.WORKSPACE}/docs/$jbake_maven_project/target/output/ \
-                    ${websiteHost()}:/var/flowlogix/html/docs/
                 rsync -aH --delete-after ${env.WORKSPACE}/flowlogix-jee/target/reports/apidocs/ \
                     ${websiteHost()}:/var/flowlogix/html/javadoc/jee-apidocs/
                 rsync -aH --delete-after ${env.WORKSPACE}/flowlogix-datamodel/target/reports/apidocs/ \
                     ${websiteHost()}:/var/flowlogix/html/javadoc/datamodel-apidocs/
                 """
+                build job: '/content/flowlogix-docs-builder/main', wait: false
             }
         }
     }
