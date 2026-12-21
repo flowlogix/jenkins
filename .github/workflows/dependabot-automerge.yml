@@ -10,6 +10,6 @@ permissions:
 
 jobs:
   call-automerge:
-    uses: flowlogix/base-pom/.github/workflows/dependabot-automerge.yml@20332e02341f1f3868bfa962ece82c22859f5329 # v157
+    uses: flowlogix/base-pom/.github/workflows/dependabot-automerge.yml@9163454c9817a073f6c1a87ac8e66f065d3e6b83 # v158
     secrets:
       github-token: ${{ secrets.GH_AUTOMERGE_TOKEN }}
