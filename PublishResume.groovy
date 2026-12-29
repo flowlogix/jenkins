@@ -1,5 +1,11 @@
 @Library('util') _
 
+def website_root = 'hope'
+def website_subdir = ''
+def targetUrlSuffix = 'hope.nyc.ny.us'
+def webHostDir = ''
+def renderUrl = 'https://apps.hope.nyc.ny.us/resume'
+
 pipeline {
     agent any
     options {
@@ -8,6 +14,21 @@ pipeline {
     }
     
     stages {
+        stage('Prep') {
+            steps {
+                script {
+                    switch (env.GIT_BRANCH) {
+                        case ["master", "main"]:
+                            break
+                        default:
+                            website_root = "pullrequest_" + website_root
+                            website_subdir = "/$env.GIT_BRANCH"
+                            renderUrl = "https://pullrequest.$targetUrlSuffix$website_subdir/resume"
+                    }
+                    webHostDir = "/var/flowlogix/html/${website_root}${website_subdir}/resume"
+                }
+            }
+        }
         stage('Maven - Asciidoc - convert to html/pdf') {
             steps {
                 sh """ \
@@ -21,9 +42,18 @@ pipeline {
                 """
             }
         }
-        stage('Intermediate - Publish Resume Locally') {
+        stage('Intermediate - Publish HTML for PDF rendering') {
             steps {
-                sh "rsync -aEH target/output/ $HOME/var/website-content/resume/"
+                script {
+                    if (website_subdir as boolean) {
+                        sh """
+                        ssh ${websiteHost()} mkdir -p ${webHostDir}
+                        rsync -aH target/output/ ${websiteHost()}:${webHostDir}/
+                        """
+                    } else {
+                        sh "rsync -aEH target/output/ $HOME/var/website-content/resume/"
+                    }
+                }
             }
         }
         stage('wkhtmltopdf - html-to-PDF') {
@@ -45,7 +75,7 @@ pipeline {
                         do
                             echo "Converting \$html_file to PDF with zoom ${zoom.zoom} ..."
                             wkhtmltopdf --zoom ${zoom.zoom} --page-width ${pageWidth} ${pdfBaseOptions} \
-                            https://apps.hope.nyc.ny.us/resume/\$(basename \$html_file) \
+                            ${renderUrl}/\$(basename \$html_file) \
                             target/output/\$(basename \$html_file .html)${zoom.suffix}.pdf
                         done
                         set -x
@@ -56,11 +86,18 @@ pipeline {
         }
         stage('Publish - Web Host') {
             steps {
-                sh "ssh ${websiteHost()} mkdir -p /var/flowlogix/html/hope/resume"
-                sh "rsync -aH --delete-after target/output/ ${websiteHost()}:/var/flowlogix/html/hope/resume/"
+                sh "ssh ${websiteHost()} mkdir -p ${webHostDir}"
+                sh "rsync -aH --delete-after target/output/ ${websiteHost()}:${webHostDir}/"
             }
         }
         stage('Publish - App server') {
+            when {
+                not {
+                    expression {
+                        website_subdir as boolean
+                    }
+                }
+            }
             steps {
                 sh "rsync -aEH --delete-after target/output/ $HOME/var/website-content/resume/"
             }
@@ -72,6 +109,18 @@ pipeline {
                     allowEmptyResults: true
             archiveArtifacts artifacts: '**/target/*.jar,**/target/*.war,**/target/*.ear,**/output/*',
                     allowEmptyArchive: true
+        }
+        success {
+            script {
+                if (website_subdir as boolean) {
+                    def htmlFiles = sh(returnStdout: true, script: 'cd target/output && ls *.html').trim().split('\n')
+                    for (htmlFile in htmlFiles) {
+                        githubNotify description: 'Preview Changes Link',
+                            context: "CI/deploy-preview/${htmlFile.replace('.html', '')}", status: 'SUCCESS',
+                            targetUrl: "https://pullrequest.$targetUrlSuffix$website_subdir/resume/$htmlFile"
+                    }
+                }
+            }
         }
     }
 }
